@@ -1,14 +1,16 @@
-﻿.venv/
+.venv/
 __pycache__/
 *.pyc
 .env
 
-# Runtime/generated project artifacts
-logs/
+# Local collected data and runtime state
 data/raw/
 data/processed/
-data/discovery/
 data/ingestion/
+data/discovery/
+data/exports/
 data/market/
+logs/
+.pytest_cache/
 *.sqlite
 *.sqlite3

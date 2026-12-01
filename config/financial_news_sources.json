@@ -1,0 +1,29 @@
+[
+  {
+    "id": "coindesk",
+    "publisher": "CoinDesk",
+    "jurisdiction": "International",
+    "topic": "Digital assets",
+    "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+    "max_items": 12,
+    "enabled": true
+  },
+  {
+    "id": "cointelegraph",
+    "publisher": "Cointelegraph",
+    "jurisdiction": "International",
+    "topic": "Digital assets",
+    "url": "https://cointelegraph.com/rss",
+    "max_items": 12,
+    "enabled": true
+  },
+  {
+    "id": "the_block",
+    "publisher": "The Block",
+    "jurisdiction": "International",
+    "topic": "Digital assets",
+    "url": "https://www.theblock.co/rss.xml",
+    "max_items": 12,
+    "enabled": true
+  }
+]

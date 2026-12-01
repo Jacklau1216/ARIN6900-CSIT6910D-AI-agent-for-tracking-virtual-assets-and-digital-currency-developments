@@ -16,6 +16,11 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 try:
+    import streamlit as st
+except ImportError:  # pragma: no cover - streamlit not required for non-UI scripts
+    st = None
+
+try:
     from langchain_ollama import ChatOllama
 except ImportError:  # pragma: no cover - fallback for older LangChain installs
     try:
@@ -30,6 +35,67 @@ except ImportError:  # pragma: no cover - optional dependency for provider APIs
 
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env')
+
+
+def _secret_lookup(key: str) -> Any:
+    """Read a setting from Streamlit secrets when running in Streamlit Cloud."""
+    if st is None:
+        return None
+    try:
+        secrets = st.secrets
+    except Exception:
+        return None
+
+    # Root-level key support, e.g. OPENAI_COMPATIBLE_API_KEY="..."
+    try:
+        if key in secrets:
+            return secrets[key]
+    except Exception:
+        return None
+
+    # Section support, e.g. [env] OPENAI_COMPATIBLE_API_KEY="..."
+    for section in ('env', 'ai', 'openai_compatible'):
+        try:
+            if section in secrets:
+                node = secrets[section]
+                if key in node:
+                    return node[key]
+        except Exception:
+            continue
+    return None
+
+
+def _read_setting(key: str, default: Any) -> Any:
+    """Read a setting from env first, then Streamlit secrets, then default."""
+    value = os.getenv(key)
+    if value is not None and str(value).strip() != '':
+        return value
+    secret = _secret_lookup(key)
+    if secret is None or str(secret).strip() == '':
+        return default
+    return secret
+
+
+def _to_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    return str(value).strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
+def _to_float(value: Any, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _to_int(value: Any, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 class ExecutiveSummary(BaseModel):
@@ -67,17 +133,19 @@ class AgentWorkflowResult(BaseModel):
 
 def get_agent_settings() -> dict[str, Any]:
     """Read AI config from environment variables; values are single place to change."""
-    provider = os.getenv('AI_PROVIDER', 'openai_compatible').strip().lower()
+    provider = str(_read_setting('AI_PROVIDER', 'openai_compatible')).strip().lower()
     if provider not in {'ollama', 'openai_compatible'}:
         provider = 'openai_compatible'
     return {
         'provider': provider,
-        'openai_base_url': os.getenv('OPENAI_COMPATIBLE_BASE_URL', 'http://localhost:11434/v1'),
-        'openai_model': os.getenv('OPENAI_COMPATIBLE_MODEL', 'gpt-4o-mini'),
-        'openai_api_key': os.getenv('OPENAI_COMPATIBLE_API_KEY', 'ollama'),
-        'temperature': float(os.getenv('AI_TEMPERATURE', '0.2')),
-        'timeout': int(os.getenv('AI_TIMEOUT_SECONDS', '60')),
-        'enabled': os.getenv('AI_ENABLED', 'true').strip().lower() in {'1', 'true', 'yes', 'on'},
+        'openai_base_url': str(_read_setting('OPENAI_COMPATIBLE_BASE_URL', 'http://localhost:11434/v1')),
+        'openai_model': str(_read_setting('OPENAI_COMPATIBLE_MODEL', 'gpt-4o-mini')),
+        'openai_api_key': str(_read_setting('OPENAI_COMPATIBLE_API_KEY', '')),
+        'temperature': _to_float(_read_setting('AI_TEMPERATURE', 0.2), 0.2),
+        'timeout': _to_int(_read_setting('AI_TIMEOUT_SECONDS', 60), 60),
+        'enabled': _to_bool(_read_setting('AI_ENABLED', True), True),
+        'ollama_model': str(_read_setting('OLLAMA_MODEL', 'qwen2.5:7b')),
+        'ollama_base_url': str(_read_setting('OLLAMA_BASE_URL', 'http://localhost:11434')),
     }
 
 
@@ -98,6 +166,8 @@ def build_llm():
         )
     if ChatOpenAI is None:
         raise ImportError('langchain-openai is missing. Install the AI requirements.')
+    if not settings['openai_api_key']:
+        raise ValueError('OPENAI_COMPATIBLE_API_KEY is missing. Set it in Streamlit Secrets or environment variables.')
     return ChatOpenAI(
         model=settings['openai_model'],
         base_url=settings['openai_base_url'],
